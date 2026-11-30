@@ -19,6 +19,7 @@ The extraction schema defines the structured fields that the LLM extraction pipe
 - **[extraction_schema_judgments.md](extraction_schema_judgments.md)** - Extraction schema specification for court judgments
 - **[extraction_schema_tax_interpretations.md](extraction_schema_tax_interpretations.md)** - Extraction schema specification for tax interpretations
 - **[gemini_extraction_schema.md](gemini_extraction_schema.md)** - Gemini structured output schema definition
+- **[pl_eureka_enriched_extraction.md](pl_eureka_enriched_extraction.md)** - Schema and prompt actually used to build the `AI-TAX/pl-eureka-enriched` dataset (Gemini 2.5 Pro)
 - **[llm_field_extraction_schema.yaml](llm_field_extraction_schema.yaml)** - YAML field extraction schema used by the LLM pipeline
 
 ---
@@ -79,7 +80,7 @@ When working with extracted data:
 
 ### Current Schema (16 fields)
 
-```
+```text
 Core Identification (4 fields)
 ├── document_number
 ├── document_type
