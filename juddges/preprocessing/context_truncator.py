@@ -2,6 +2,7 @@ import warnings
 from abc import ABC, abstractmethod
 
 import tiktoken
+from jinja2 import TemplateError
 from tokenizers.implementations import BaseTokenizer
 
 
@@ -20,21 +21,38 @@ class ContextTruncator(ContextTruncatorBase):
         super().__init__(prompt_without_context, max_length)
         self.tokenizer = tokenizer
 
-        empty_messages = [
-            {"role": "user", "content": ""},
-            {"role": "assistant", "content": ""},
-        ]
-
-        try:
-            self.empty_messages_length = len(
-                self.tokenizer.apply_chat_template(empty_messages, tokenize=True)
-            )
-        except ValueError:
-            self.empty_messages_length = 0
+        self.empty_messages_length = self._chat_template_overhead()
 
         self.prompt_length = self.tokenizer(
             [self.prompt_without_context], return_length=True, add_special_tokens=False
         )["length"][0]
+
+    def _chat_template_overhead(self) -> int:
+        """Number of tokens the chat template adds around a user/assistant exchange."""
+
+        def _messages(content: str) -> list[dict[str, str]]:
+            return [
+                {"role": "user", "content": content},
+                {"role": "assistant", "content": content},
+            ]
+
+        try:
+            return len(self.tokenizer.apply_chat_template(_messages(""), tokenize=True))
+        except (ValueError, TemplateError):
+            # Some templates (e.g. current Mistral) reject empty assistant content.
+            pass
+
+        placeholder = "x"
+        try:
+            templated_length = len(
+                self.tokenizer.apply_chat_template(_messages(placeholder), tokenize=True)
+            )
+        except (ValueError, TemplateError):
+            return 0
+        placeholder_length = self.tokenizer(
+            [placeholder], return_length=True, add_special_tokens=False
+        )["length"][0]
+        return max(templated_length - 2 * placeholder_length, 0)
 
     def __call__(self, context: str, output: str | None = None) -> str:
         if output:
