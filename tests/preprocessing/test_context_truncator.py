@@ -111,3 +111,25 @@ class TestContextTruncatorTiktoken(unittest.TestCase):
                     max_length=max_length,
                 )
                 self.assertRaises(ValueError, lambda: truncator(context, output))
+
+
+class _CharTokenizer:
+    """Offline stand-in: one token per character; template rejects empty assistant turns."""
+
+    def __call__(self, texts, return_length=False, add_special_tokens=False, **kwargs):
+        return {"length": [len(t) for t in texts]}
+
+    def apply_chat_template(self, messages, tokenize=True):
+        from jinja2 import TemplateError
+
+        if any(m["role"] == "assistant" and not m["content"] for m in messages):
+            raise TemplateError("Assistant message content must be non-empty.")
+        # 3 tokens of template overhead per message
+        return list("".join("[I]" + m["content"] for m in messages))
+
+
+def test_chat_template_overhead_falls_back_when_empty_content_rejected():
+    truncator = ContextTruncator(
+        prompt_without_context="prompt", tokenizer=_CharTokenizer(), max_length=100
+    )
+    assert truncator.empty_messages_length == 6
