@@ -1,5 +1,7 @@
+import os
 import unittest
 
+import pytest
 from transformers import AutoTokenizer
 
 from juddges.preprocessing.context_truncator import ContextTruncator, ContextTruncatorTiktoken
@@ -12,6 +14,12 @@ class TestContextTruncator(unittest.TestCase):
         model_id = "mistralai/Mistral-7B-Instruct-v0.2"
         self._check(model_id, 120)
 
+    # meta-llama is a gated repo: needs an HF token with granted access (provided in CI via secrets)
+    @pytest.mark.requires_network
+    @pytest.mark.skipif(
+        not (os.getenv("HF_TOKEN") or os.getenv("HUGGING_FACE_HUB_TOKEN")),
+        reason="HF_TOKEN / HUGGING_FACE_HUB_TOKEN not set (gated meta-llama repo)",
+    )
     def test_llama3(self):
         model_id = "meta-llama/Meta-Llama-3-8B-Instruct"
         self._check(model_id, 120)
@@ -103,3 +111,25 @@ class TestContextTruncatorTiktoken(unittest.TestCase):
                     max_length=max_length,
                 )
                 self.assertRaises(ValueError, lambda: truncator(context, output))
+
+
+class _CharTokenizer:
+    """Offline stand-in: one token per character; template rejects empty assistant turns."""
+
+    def __call__(self, texts, return_length=False, add_special_tokens=False, **kwargs):
+        return {"length": [len(t) for t in texts]}
+
+    def apply_chat_template(self, messages, tokenize=True):
+        from jinja2 import TemplateError
+
+        if any(m["role"] == "assistant" and not m["content"] for m in messages):
+            raise TemplateError("Assistant message content must be non-empty.")
+        # 3 tokens of template overhead per message
+        return list("".join("[I]" + m["content"] for m in messages))
+
+
+def test_chat_template_overhead_falls_back_when_empty_content_rejected():
+    truncator = ContextTruncator(
+        prompt_without_context="prompt", tokenizer=_CharTokenizer(), max_length=100
+    )
+    assert truncator.empty_messages_length == 6
